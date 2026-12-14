@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [["recipes", "Recipes"], ["plan", "Production plan"], ["orders", "Order list"], ["work-orders", "Work orders"], ["ingredients", "Ingredients"], ["catalogue", "Catalogue"]];
+const LINKS = [["recipes", "Recipes"], ["plan", "Production plan"], ["orders", "Order list"], ["work-orders", "Work orders"], ["ingredients", "Ingredients"], ["catalogue", "Catalogue"], ["settings", "Settings"]];
 
 export default function Nav({ slug }: { slug: string }) {
   const path = usePathname();
