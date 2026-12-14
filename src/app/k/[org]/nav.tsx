@@ -12,6 +12,7 @@ export default function Nav({ slug }: { slug: string }) {
         const href = `/k/${slug}/${k}`;
         return <Link key={k} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>{label}</Link>;
       })}
+      <Link href="/account" aria-current={path === "/account" ? "page" : undefined}>Account</Link>
     </nav>
   );
 }

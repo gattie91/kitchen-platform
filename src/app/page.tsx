@@ -33,6 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   return (
     <main>
       <h2>Your kitchens</h2>
+      <p className="note"><a href="/account">Account and password</a></p>
       {data?.length ? <ul>{data.map((o) => <li key={o.slug}><a href={`/k/${o.slug}/recipes`}>{o.name}</a></li>)}</ul>
         : (
           <>
