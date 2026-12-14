@@ -7,6 +7,7 @@
  */
 import ExcelJS from "exceljs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { detectAllergens, type AllergenKeyword } from "../domain/dietary";
 
 export type V = string | number | boolean | Date | null;
 export const val = (c: ExcelJS.Cell): V => {
@@ -41,7 +42,7 @@ export function table(ws: ExcelJS.Worksheet, headerRow = 1): Record<string, V>[]
   return out;
 }
 
-export interface ImportSummary { ingredients: number; recipes: number; lines: number; equipment: number; catalogue: number; plan: number; skipped: string[] }
+export interface ImportSummary { keywords: number; ingredients: number; recipes: number; lines: number; equipment: number; catalogue: number; plan: number; skipped: string[] }
 
 export async function importWorkbook(sb: SupabaseClient, orgId: string, workbook: ArrayBuffer | Buffer, momentus?: ArrayBuffer | Buffer): Promise<ImportSummary> {
   async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>) {
@@ -58,15 +59,44 @@ export async function importWorkbook(sb: SupabaseClient, orgId: string, workbook
   await wb.xlsx.load(workbook as ArrayBuffer);
   const sheet = (name: string) => { const ws = wb.getWorksheet(name); if (!ws) throw new Error(`The workbook has no ${name} tab.`); return ws; };
 
+  // Allergen keywords (the workbook's Allergen_Keywords tab), replaced as a whole list
+  const kwSheet = wb.getWorksheet("Allergen_Keywords");
+  let keywords: AllergenKeyword[] = [];
+  if (kwSheet) {
+    const seen = new Set<string>();
+    const rows: { org_id: string; keyword: string; allergen: string; note: string | null }[] = [];
+    kwSheet.eachRow((row, i) => {
+      if (i === 1) return;
+      const keyword = s(val(row.getCell(1))), allergen = s(val(row.getCell(2)));
+      const key = `${keyword.toLowerCase()}|${allergen}`;
+      if (!keyword || !allergen || seen.has(key)) return;
+      seen.add(key);
+      rows.push({ org_id: orgId, keyword, allergen, note: s(val(row.getCell(3))) || null });
+    });
+    keywords = rows;
+    await must(sb.from("allergen_keywords").delete().eq("org_id", orgId));
+    if (rows.length) await upsertAll("allergen_keywords", rows, "org_id,keyword,allergen");
+  } else {
+    skipped.push("No Allergen_Keywords tab: allergens were read from the X columns instead.");
+  }
+
   // Ingredients
-  const ings = table(sheet("Ingredients")).filter((r) => s(r["Ingredient Code (Birchstreet Item #)"]) && s(r["Ingredient Description"]));
-  await upsertAll("ingredients", ings.map((r) => ({
-    org_id: orgId, code: s(r["Ingredient Code (Birchstreet Item #)"]), description: s(r["Ingredient Description"]),
-    supplier: s(r["Supplier"]) || null, supplier_code: s(r["Supplier Code"]) || null, price: n(r["Supplier Listed Price"]),
-    ingredients_text: s(r["Ingredients"]) || null, allergens: ALLERGENS.filter((a) => s(r[a]).toUpperCase() === "X"),
-    vegan: yn(r["Vegan"]), vegetarian: yn(r["Vegetarian"]), halal: yn(r["Halal"]),
-    order_uom: s(r["Order UOM"]) || null, pack_size: n(r["Pack Size"]), pack_uom: s(r["Pack UOM"]) || null,
-  })), "org_id,code");
+  const codeOf = (r: Record<string, V>) => s(r["Ingredient Code (Birchstreet Item #)"] ?? r["Ingredient Code"]);
+  const ings = table(sheet("Ingredients")).filter((r) => codeOf(r) && s(r["Ingredient Description"]));
+  await upsertAll("ingredients", ings.map((r) => {
+    const base = {
+      description: s(r["Ingredient Description"]), ingredientsText: s(r["Ingredients"]) || null, manualAllergens: s(r["Manual Allergen Add"]) || null,
+    };
+    return {
+      org_id: orgId, code: codeOf(r), description: base.description,
+      supplier: s(r["Supplier"]) || null, supplier_code: s(r["Supplier Code"]) || null, price: n(r["Supplier Listed Price"]),
+      ingredients_text: base.ingredientsText, manual_allergens: base.manualAllergens,
+      allergens: keywords.length ? detectAllergens(base, keywords) : ALLERGEN_COLUMNS.filter((a) => s(r[a]).toUpperCase() === "X"),
+      vegan: yn(r["Vegan"]), vegetarian: yn(r["Vegetarian"]), halal: yn(r["Halal"]),
+      order_uom: s(r["Order UOM"]) || null, pack_size: n(r["Pack Size"]), pack_uom: s(r["Pack UOM"]) || null,
+      status: s(r["Status"]) || "Active", notes: s(r["Notes"]) || null,
+    };
+  }), "org_id,code");
 
   // Recipes
   const recs = table(sheet("Recipes")).filter((r) => s(r["Recipe Code"]) && s(r["Recipe Name"]));
@@ -143,9 +173,9 @@ export async function importWorkbook(sb: SupabaseClient, orgId: string, workbook
     await must(sb.from("wo_settings").upsert({ org_id: orgId, unwanted: [...new Set(unwanted)] }));
   }
 
-  return { ingredients: ings.length, recipes: recs.length, lines: lineRows.length, equipment: eq.length, catalogue: cat.length, plan: plan.length, skipped };
+  return { keywords: keywords.length, ingredients: ings.length, recipes: recs.length, lines: lineRows.length, equipment: eq.length, catalogue: cat.length, plan: plan.length, skipped };
 }
 
-const ALLERGENS = ["Gluten", "Wheat", "Rye", "Barley", "Oats", "Crustacean", "Egg", "Fish", "Mollusc", "Milk", "Peanut", "Soy", "Almond", "Brazil nut", "Cashew", "Hazelnut", "Sesame", "Macadamia", "Pecan", "Pine nut", "Pistachio", "Walnut", "Lupin", "Sulphites", "Onion", "Garlic", "Other Allium"];
+const ALLERGEN_COLUMNS = ["Gluten", "Wheat", "Rye", "Barley", "Oats", "Crustacean", "Egg", "Fish", "Mollusc", "Milk", "Peanut", "Soy", "Almond", "Brazil nut", "Cashew", "Hazelnut", "Sesame", "Macadamia", "Pecan", "Pine nut", "Pistachio", "Walnut", "Lupin", "Sulphites", "Onion", "Garlic", "Other Allium"];
 const recipeType = (v: V) => (s(v).toLowerCase().startsWith("main") ? "main" : "sub");
 

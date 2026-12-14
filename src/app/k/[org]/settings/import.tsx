@@ -17,7 +17,7 @@ export default function ImportWorkbook({ orgId }: { orgId: string }) {
     try {
       const { importWorkbook } = await import("@/lib/import/workbook");
       const sum = await importWorkbook(browserSupabase(), orgId, await wb.arrayBuffer(), mo instanceof File && mo.size ? await mo.arrayBuffer() : undefined);
-      setStatus(`Imported ${sum.ingredients} ingredients, ${sum.recipes} recipes (${sum.lines} lines), ${sum.equipment} equipment, ${sum.catalogue} catalogue items and ${sum.plan} plan lines.${sum.skipped.length ? ` ${sum.skipped.length} lines skipped: ${sum.skipped.join("; ")}` : ""}`);
+      setStatus(`Imported ${sum.keywords} allergen keywords, ${sum.ingredients} ingredients, ${sum.recipes} recipes (${sum.lines} lines), ${sum.equipment} equipment, ${sum.catalogue} catalogue items and ${sum.plan} plan lines.${sum.skipped.length ? ` Notes: ${sum.skipped.join("; ")}` : ""}`);
       router.refresh();
     } catch (e) {
       setStatus(`Import stopped: ${(e as Error).message}`);

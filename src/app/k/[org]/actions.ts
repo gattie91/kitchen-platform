@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getOrg } from "@/lib/data";
+import { getOrg, loadKitchen, loadKeywords } from "@/lib/data";
+import { detectAllergens } from "@/lib/domain/dietary";
 import { supabase } from "@/lib/supabase/server";
 import type { QtyBasis } from "@/lib/domain/types";
 
@@ -76,17 +77,39 @@ export async function saveRecipe(slug: string, input: RecipeInput) {
 
 // ---------- ingredients ----------
 export interface IngredientInput {
-  code: string; description: string; supplier: string; orderUom: string; packSize: number | null; packUom: string;
-  allergens: string[]; vegan: string; vegetarian: string; halal: string; ingredientsText: string;
+  code: string; description: string; supplier: string; supplierCode: string; price: number | null; orderUom: string; packSize: number | null; packUom: string;
+  allergens: string[]; vegan: string; vegetarian: string; halal: string; ingredientsText: string; manualAllergens: string; status: string; notes: string;
 }
 
-export async function saveIngredient(slug: string, input: IngredientInput) {
-  const { org, sb } = await editor(slug);
-  if (!input.code.trim() || !input.description.trim()) throw new Error("An ingredient needs an item # and a description.");
-  fail((await sb.from("ingredients").upsert({
-    org_id: org.id, code: input.code.trim(), description: input.description.trim(), supplier: input.supplier || null,
-    order_uom: input.orderUom || null, pack_size: input.packSize, pack_uom: input.packUom || null, allergens: input.allergens,
-    vegan: input.vegan, vegetarian: input.vegetarian, halal: input.halal, ingredients_text: input.ingredientsText || null, updated_at: new Date().toISOString(),
-  }, { onConflict: "org_id,code" })).error);
-  revalidatePath(`/k/${slug}`, "layout");
+/** Saves an ingredient. Allergens are worked out from the kitchen's keyword list, as in the workbook. Returns an error message, or null. */
+export async function saveIngredient(slug: string, input: IngredientInput): Promise<string | null> {
+  try {
+    const { org, sb } = await editor(slug);
+    if (!input.code.trim() || !input.description.trim()) return "An ingredient needs an item # and a description.";
+    const { keywords } = await loadKeywords(org.id);
+    const allergens = keywords.length ? detectAllergens(input, keywords) : input.allergens;
+    const { error } = await sb.from("ingredients").upsert({
+      org_id: org.id, code: input.code.trim(), description: input.description.trim(), supplier: input.supplier || null,
+      supplier_code: input.supplierCode || null, price: input.price, order_uom: input.orderUom || null, pack_size: input.packSize,
+      pack_uom: input.packUom || null, allergens, vegan: input.vegan, vegetarian: input.vegetarian, halal: input.halal,
+      ingredients_text: input.ingredientsText.trim() || null, manual_allergens: input.manualAllergens.trim() || null,
+      status: input.status || "Active", notes: input.notes.trim() || null, updated_at: new Date().toISOString(),
+    }, { onConflict: "org_id,code" });
+    if (error) return error.message;
+    revalidatePath(`/k/${slug}`, "layout");
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+/** Every ingredient in the shape the workbook write-back needs. */
+export async function ingredientsForWorkbook(slug: string) {
+  const org = await getOrg(slug);
+  const { ingredients } = await loadKitchen(org.id);
+  return [...ingredients.values()].map((i) => ({
+    code: i.code, description: i.description, supplier: i.supplier ?? "", supplierCode: i.supplierCode ?? "", price: i.price ?? null,
+    ingredientsText: i.ingredientsText ?? "", manualAllergens: i.manualAllergens ?? "", vegan: i.vegan ?? "", vegetarian: i.vegetarian ?? "",
+    halal: i.halal ?? "", orderUom: i.orderUom ?? "", packSize: i.packSize ?? null, packUom: i.packUom ?? "", status: i.status ?? "", notes: i.notes ?? "",
+  }));
 }

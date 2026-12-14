@@ -37,7 +37,9 @@ export const loadKitchen = cache(async (orgId: string) => {
     ingredients.set(String(x.code), {
       id: String(x.id), code: String(x.code), description: String(x.description), supplier: x.supplier as string | null,
       orderUom: x.order_uom as string | null, packSize: n(x.pack_size), packUom: x.pack_uom as string | null,
-      allergens: (x.allergens as string[]) ?? [], vegan: x.vegan as Ingredient["vegan"], vegetarian: x.vegetarian as Ingredient["vegetarian"], halal: x.halal as Ingredient["halal"],
+      allergens: (x.allergens as string[]) ?? [], supplierCode: x.supplier_code as string | null, price: n(x.price),
+      ingredientsText: x.ingredients_text as string | null, manualAllergens: (x.manual_allergens as string | null) ?? null,
+      status: (x.status as string | null) ?? "Active", notes: (x.notes as string | null) ?? null, vegan: x.vegan as Ingredient["vegan"], vegetarian: x.vegetarian as Ingredient["vegetarian"], halal: x.halal as Ingredient["halal"],
     });
   }
   const recById = new Map<string, string>();
@@ -75,3 +77,11 @@ export async function loadPlan(orgId: string, from?: string, to?: string) {
     qty: n(x.qty), basis: x.basis as QtyBasis, event: x.event as string | null, source: String(x.source),
   }));
 }
+
+/** The kitchen's allergen keyword list (from the workbook's Allergen_Keywords tab). */
+export const loadKeywords = cache(async (orgId: string) => {
+  const sb = await supabase();
+  const { data, error } = await sb.from("allergen_keywords").select("keyword,allergen").eq("org_id", orgId).limit(5000);
+  if (error) return { keywords: [], error: error.message };
+  return { keywords: (data ?? []) as { keyword: string; allergen: string }[], error: null };
+});

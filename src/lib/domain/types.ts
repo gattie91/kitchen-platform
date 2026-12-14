@@ -19,6 +19,12 @@ export interface Ingredient {
   vegan?: "Y" | "N" | "" | null;
   vegetarian?: "Y" | "N" | "" | null;
   halal?: "Y" | "N" | "" | null;
+  supplierCode?: string | null;
+  price?: number | null;
+  ingredientsText?: string | null;
+  manualAllergens?: string | null;
+  status?: string | null;
+  notes?: string | null;
 }
 
 export type LineType = "ingredient" | "recipe";
