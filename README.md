@@ -20,7 +20,7 @@ Work order imports follow ICC's Office Scripts (see `src/lib/workorders/` for th
 
 ## Set up
 
-1. Create a Supabase project. In the SQL editor run `supabase/migrations/20261214000000_init.sql` (or `supabase db push` with the CLI).
+1. Create a Supabase project. In the SQL editor run each file in `supabase/migrations/` in order (or `supabase db push` with the CLI).
 2. In Supabase Auth, turn on email sign-in and invite the people who will use it.
 3. Copy `.env.example` to `.env.local` and fill in the project URL, anon (publishable) key and service role key.
 4. Load the workbook:
