@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { supabase } from "./supabase/server";
 import type { Ingredient, KitchenData, PlanLine, QtyBasis, Recipe, Unit } from "./domain/types";
 
@@ -8,10 +8,12 @@ export interface Org { id: string; name: string; slug: string; role: "owner" | "
 export const getOrg = cache(async (slug: string): Promise<Org> => {
   const sb = await supabase();
   const { data: user } = await sb.auth.getUser();
-  const { data } = await sb.from("orgs").select("id,name,slug,org_members!inner(role,user_id)").eq("slug", slug).eq("org_members.user_id", user.user?.id ?? "").maybeSingle();
-  if (!data) notFound();
-  const role = (data.org_members as { role: Org["role"] }[])[0]?.role ?? "viewer";
-  return { id: data.id, name: data.name, slug: data.slug, role };
+  if (!user.user) redirect("/login");
+  const { data: org, error } = await sb.from("orgs").select("id,name,slug").eq("slug", slug).maybeSingle();
+  if (error) redirect(`/?error=${encodeURIComponent(`Could not open "${slug}": ${error.message}`)}`);
+  if (!org) redirect(`/?error=${encodeURIComponent(`You are not a member of the kitchen "${slug}" (signed in as ${user.user.email}).`)}`);
+  const { data: member } = await sb.from("org_members").select("role").eq("org_id", org.id).eq("user_id", user.user.id).maybeSingle();
+  return { id: org.id, name: org.name, slug: org.slug, role: (member?.role as Org["role"]) ?? "viewer" };
 });
 
 type Row = Record<string, unknown>;

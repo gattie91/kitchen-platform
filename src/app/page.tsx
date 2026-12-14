@@ -28,12 +28,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   const sb = await supabase();
   const { data: user } = await sb.auth.getUser();
   if (!user.user) redirect("/login");
-  const { data } = await sb.from("orgs").select("slug,name").order("name");
-  if (data?.length === 1) redirect(`/k/${data[0].slug}/recipes`);
+  const { data, error: listError } = await sb.from("orgs").select("slug,name").order("name");
+  if (listError) return <main><h2>Your kitchens</h2><p className="warn" role="alert">Could not read your kitchens: {listError.message}</p></main>;
+  if (data?.length === 1 && !error) redirect(`/k/${data[0].slug}/recipes`);
   return (
     <main>
       <h2>Your kitchens</h2>
-      <p className="note"><a href="/account">Account and password</a></p>
+      <p className="note">Signed in as {user.user.email} · <a href="/account">Account and password</a></p>
+      {error && data?.length ? <p className="warn" role="alert">{error}</p> : null}
       {data?.length ? <ul>{data.map((o) => <li key={o.slug}><a href={`/k/${o.slug}/recipes`}>{o.name}</a></li>)}</ul>
         : (
           <>
