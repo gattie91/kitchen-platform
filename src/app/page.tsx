@@ -6,14 +6,22 @@ import { supabase, supabaseConfigured } from "@/lib/supabase/server";
 async function createKitchen(form: FormData) {
   "use server";
   const name = String(form.get("name") ?? "").trim();
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "kitchen";
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).padEnd(2, "0");
   const sb = await supabase();
   const { error } = await sb.rpc("create_org", { org_name: name, org_slug: slug });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const msg = /create_org|function/i.test(error.message)
+      ? "The database is missing the create_org setup step. Run the second setup file in the Supabase SQL editor, then try again."
+      : /duplicate|unique/i.test(error.message)
+        ? `A kitchen with the address "${slug}" already exists. Try a different name.`
+        : error.message;
+    redirect(`/?error=${encodeURIComponent(msg)}`);
+  }
   redirect(`/k/${slug}/settings`);
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
   if (!supabaseConfigured()) {
     return <main><h2>Almost there</h2><p>Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (see README) to start.</p></main>;
   }
@@ -29,6 +37,7 @@ export default async function Home() {
         : (
           <>
             <p>You are not in any kitchen yet. Ask your kitchen&apos;s owner to add you, or set up a new kitchen.</p>
+            {error && <p className="warn" role="alert">{error}</p>}
             <form action={createKitchen} className="card bar" style={{ maxWidth: 520 }}>
               <label className="grow">Kitchen name<input name="name" required placeholder="ICC Sydney" /></label>
               <button className="p">Create kitchen</button>
